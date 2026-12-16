@@ -1,0 +1,1 @@
+import PostForm from '@/components/PostForm';export default function New(){return <section><h2>发布文章</h2><PostForm/></section>}

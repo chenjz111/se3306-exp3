@@ -1,0 +1,1 @@
+"use client";export default function ErrorView({reset}:{reset:()=>void}){return <section role="alert">加载失败，请重试 <button onClick={reset}>重试</button></section>}

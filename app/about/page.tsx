@@ -1,0 +1,1 @@
+export default function About(){return <section><h2>关于</h2><p>服务端组件读取文章、客户端 Query 分类、Server Actions 写入，文件数据层用于单机教学。</p></section>}

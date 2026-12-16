@@ -1,0 +1,1 @@
+export type Post={id:string;slug:string;title:string;content:string;category:string;publishedAt:string};export type Draft=Pick<Post,"title"|"content"|"category">;

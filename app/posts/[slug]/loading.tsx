@@ -1,0 +1,1 @@
+export default function Loading(){return <section className="animate-pulse">文章加载中……</section>}

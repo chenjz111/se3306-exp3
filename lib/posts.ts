@@ -1,0 +1,8 @@
+import {cacheLife,cacheTag} from 'next/cache';import type {Post,Draft} from './types';import seed from './seed.json';import {mkdir,readFile,writeFile,rename} from 'node:fs/promises';import path from 'node:path';import {randomUUID} from 'node:crypto';const dir=path.join(process.cwd(),'data'),file=path.join(dir,'posts.json');
+async function read():Promise<Post[]>{try{return JSON.parse(await readFile(file,'utf8')) as Post[]}catch(e){if((e as NodeJS.ErrnoException).code==='ENOENT')return seed;throw e}}
+let tail:Promise<unknown>=Promise.resolve();function change<T>(fn:(rows:Post[])=>{rows:Post[];value:T}):Promise<T>{const next=tail.then(async()=>{const result=fn(await read());await mkdir(dir,{recursive:true});const tmp=file+'.'+randomUUID();await writeFile(tmp,JSON.stringify(result.rows,null,2));await rename(tmp,file);return result.value});tail=next.catch(()=>{});return next}
+export async function getPosts(category?:string){'use cache';cacheLife('minutes');cacheTag('posts');const rows=await read();return category&&category!=='全部'?rows.filter(p=>p.category===category):rows}
+export async function getPost(slug:string){'use cache';cacheLife('minutes');cacheTag('posts');return (await read()).find(p=>p.slug===slug)}
+export async function addPost(d:Draft){return change(rows=>{const id=randomUUID(),post={...d,id,slug:'post-'+id,publishedAt:new Date().toISOString().slice(0,10)};return {rows:[post,...rows],value:post}})}
+export async function updatePost(slug:string,d:Draft){return change(rows=>{if(!rows.some(p=>p.slug===slug))throw Error('文章不存在');return {rows:rows.map(p=>p.slug===slug?{...p,...d}:p),value:true}})}
+export async function deletePost(slug:string){return change(rows=>({rows:rows.filter(p=>p.slug!==slug),value:true}))}

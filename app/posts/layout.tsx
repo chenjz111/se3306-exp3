@@ -1,0 +1,1 @@
+export default function Layout({children}:{children:React.ReactNode}){return <div style={{borderLeft:"4px solid #285588",paddingLeft:16}}>{children}</div>}

@@ -1,0 +1,1 @@
+import {getPosts} from '@/lib/posts';export async function GET(req:Request){return Response.json(await getPosts(new URL(req.url).searchParams.get('category')||undefined))}

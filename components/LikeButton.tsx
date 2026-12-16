@@ -1,0 +1,1 @@
+"use client";import {useState} from 'react';export default function LikeButton(){const [liked,setLiked]=useState(false);return <button onClick={()=>setLiked(x=>!x)} aria-pressed={liked}>{liked?'已点赞':'点赞'}</button>}
