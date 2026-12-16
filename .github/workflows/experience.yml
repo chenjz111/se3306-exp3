@@ -1,0 +1,66 @@
+name: Task seven experience validation
+on: [push, workflow_dispatch]
+jobs:
+  experience:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install && npm run build && npm run typecheck
+      - run: npm install --no-save playwright && npx playwright install --with-deps chromium
+      - name: Verify separate slow comments
+        run: |
+          npm start -- --hostname 127.0.0.1 --port 3100 >/tmp/next.log 2>&1 &
+          for i in {1..45}; do curl -fsS http://127.0.0.1:3100/ >/dev/null && break; sleep 1; done
+          mkdir -p evidence
+          node --input-type=module <<'JS'
+          import {chromium} from 'playwright';import assert from 'node:assert/strict';
+          const b=await chromium.launch();const p=await b.newPage();
+          try {
+            await p.goto('http://127.0.0.1:3100/posts/post-1',{waitUntil:'commit'});
+            await p.getByTestId('comments-loading').waitFor({state:'visible'});
+            assert.ok(await p.getByRole('heading',{name:'前端组件化设计'}).isVisible());
+            await p.screenshot({path:'evidence/comments-loading.png'});
+            await p.getByTestId('comments-loaded').waitFor();
+            await p.getByTestId('comments-loading').waitFor({state:'hidden'});
+            await p.screenshot({path:'evidence/comments-loaded.png'});
+            console.log('EXP3 SUSPENSE PASS body visible before slow comments');
+          } finally {await b.close()}
+          JS
+      - name: Temporarily inject fault in disposable CI checkout
+        run: |
+          cp lib/posts.ts /tmp/posts.original.ts
+          node --input-type=module <<'JS'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          const p='lib/posts.ts',s=readFileSync(p,'utf8');
+          const old="return (await read()).find(p=>p.slug===slug)";
+          if(!s.includes(old))throw Error('injection location changed');
+          writeFileSync(p,s.replace(old,"if(slug==='lab-error-test')throw Error('temporary CI fault');"+old));
+          JS
+          npm run build
+          npm start -- --hostname 127.0.0.1 --port 3101 >/tmp/next-fault.log 2>&1 &
+          for i in {1..45}; do curl -fsS http://127.0.0.1:3101/ >/dev/null && break; sleep 1; done
+          node --input-type=module <<'JS'
+          import {chromium} from 'playwright';
+          const b=await chromium.launch();const p=await b.newPage();
+          try{
+            await p.goto('http://127.0.0.1:3101/posts/lab-error-test',{waitUntil:'domcontentloaded'});
+            await p.getByRole('alert').getByText('加载失败，请重试',{exact:false}).waitFor();
+            await p.getByRole('button',{name:'重试'}).waitFor();
+            await p.screenshot({path:'evidence/route-error.png'});
+            console.log('EXP3 ERROR BOUNDARY PASS temporary getPost exception');
+          }finally{await b.close()}
+          JS
+      - name: Restore original source
+        if: always()
+        run: |
+          if test -f /tmp/posts.original.ts; then cp /tmp/posts.original.ts lib/posts.ts; fi
+          git diff --exit-code -- lib/posts.ts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experience-evidence
+          path: evidence/
