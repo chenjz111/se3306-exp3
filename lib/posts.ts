@@ -1,8 +1,20 @@
-import {cacheLife,cacheTag} from 'next/cache';import type {Post,Draft} from './types';import seed from './seed.json';import {mkdir,readFile,writeFile,rename} from 'node:fs/promises';import path from 'node:path';import {randomUUID} from 'node:crypto';const dir=path.join(process.cwd(),'data'),file=path.join(dir,'posts.json');
-async function read():Promise<Post[]>{try{return JSON.parse(await readFile(file,'utf8')) as Post[]}catch(e){if((e as NodeJS.ErrnoException).code==='ENOENT')return seed;throw e}}
-let tail:Promise<unknown>=Promise.resolve();function change<T>(fn:(rows:Post[])=>{rows:Post[];value:T}):Promise<T>{const next=tail.then(async()=>{const result=fn(await read());await mkdir(dir,{recursive:true});const tmp=file+'.'+randomUUID();await writeFile(tmp,JSON.stringify(result.rows,null,2));await rename(tmp,file);return result.value});tail=next.catch(()=>{});return next}
-export async function getPosts(category?:string){'use cache';cacheLife('minutes');cacheTag('posts');const rows=await read();return category&&category!=='全部'?rows.filter(p=>p.category===category):rows}
-export async function getPost(slug:string){'use cache';cacheLife('minutes');cacheTag('posts');return (await read()).find(p=>p.slug===slug)}
-export async function addPost(d:Draft){return change(rows=>{const id=randomUUID(),post={...d,id,slug:'post-'+id,publishedAt:new Date().toISOString().slice(0,10)};return {rows:[post,...rows],value:post}})}
-export async function updatePost(slug:string,d:Draft){return change(rows=>{if(!rows.some(p=>p.slug===slug))throw Error('文章不存在');return {rows:rows.map(p=>p.slug===slug?{...p,...d}:p),value:true}})}
-export async function deletePost(slug:string){return change(rows=>({rows:rows.filter(p=>p.slug!==slug),value:true}))}
+import {cacheLife,cacheTag} from 'next/cache';
+import type {Draft} from './types';
+import * as file from './file-store';
+import * as prisma from './prisma-store';
+const store=()=>process.env.LAB3_STORAGE==='prisma'?prisma:file;
+async function read(){return store().readPosts()}
+export async function getPosts(category?:string){
+ 'use cache';cacheLife('minutes');cacheTag('posts');
+ const rows=await read();return category&&category!=='全部'?rows.filter(p=>p.category===category):rows
+}
+export async function getLivePosts(category?:string){const rows=await read();return category&&category!=='全部'?rows.filter(p=>p.category===category):rows}
+export async function getPost(slug:string){
+ return (await read()).find(p=>p.slug===slug)
+}
+export async function getComments(slug:string){return store().readComments(slug)}
+export async function addPost(d:Draft){return store().addPost(d)}
+export async function updatePost(slug:string,d:Draft){return store().updatePost(slug,d)}
+export async function deletePost(slug:string){return store().deletePost(slug)}
+export async function increment(slug:string,field:'likes'|'views'){return store().increment(slug,field)}
+export async function addComment(slug:string,nickname:string,content:string){return store().addComment(slug,nickname,content)}

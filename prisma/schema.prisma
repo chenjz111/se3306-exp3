@@ -1,0 +1,30 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+model Post {
+  id          String @id
+  slug        String @unique
+  title       String
+  content     String
+  category    String
+  publishedAt String
+  likes       Int @default(0)
+  views       Int @default(0)
+  comments    Comment[]
+}
+model Comment {
+  id        String @id
+  postSlug  String
+  nickname  String
+  content   String
+  createdAt String
+  post      Post @relation(fields: [postSlug], references: [slug], onDelete: Cascade)
+  @@index([postSlug, createdAt])
+}
+model LabState {
+  key String @id
+}

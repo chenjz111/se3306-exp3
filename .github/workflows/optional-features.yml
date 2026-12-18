@@ -1,0 +1,38 @@
+name: Optional features and storage restart
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  storage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      matrix:
+        storage: [file, prisma]
+    env:
+      LAB3_STORAGE: ${{ matrix.storage }}
+      DATABASE_URL: file:./ci-optional.db
+      TEST_URL: http://127.0.0.1:3420
+      TEST_MARK: ci-synthetic-comment
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - if: matrix.storage == 'prisma'
+        run: npm run db:init && npm run db:init
+      - run: npm run build && npm run typecheck
+      - run: npm install --no-save playwright && npx playwright install --with-deps chromium
+      - name: Browser workflow and restart
+        run: |
+          start() {
+            node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3420 >/tmp/lab3.log 2>&1 & pid=$!
+            for i in {1..40}; do curl -fsS "$TEST_URL/api/posts" >/dev/null && return; sleep 1; done
+            return 1
+          }
+          stop() { kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; }
+          trap 'stop; cat /tmp/lab3.log' EXIT
+          start
+          node tests/optional-browser.mjs
+          stop
+          start
+          TEST_MODE=restart node tests/optional-browser.mjs

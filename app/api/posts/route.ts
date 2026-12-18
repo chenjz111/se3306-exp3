@@ -1,1 +1,1 @@
-import {getPosts} from '@/lib/posts';export async function GET(req:Request){return Response.json(await getPosts(new URL(req.url).searchParams.get('category')||undefined))}
+import {getPosts,getLivePosts} from '@/lib/posts';export async function GET(req:Request){const q=new URL(req.url).searchParams;const read=q.get('cached')==='1'?getPosts:getLivePosts;return Response.json(await read(q.get('category')||undefined))}

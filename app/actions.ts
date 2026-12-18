@@ -1,7 +1,7 @@
 "use server";
 import {updateTag,revalidatePath} from 'next/cache';
 import {redirect} from 'next/navigation';
-import {addPost,updatePost,deletePost} from '@/lib/posts';
+import {addPost,updatePost,deletePost,increment,addComment} from '@/lib/posts';
 import type {Draft} from '@/lib/types';
 export type State={error?:string};
 function draft(f:FormData):Draft|null{
@@ -17,3 +17,12 @@ export async function savePost(_prev:State,f:FormData):Promise<State>{
  redirect('/');
 }
 export async function removePost(f:FormData){const slug=String(f.get('slug')||'');if(slug){await deletePost(slug);refresh()}redirect('/')}
+
+export async function recordView(slug:string){const n=await increment(slug,'views');updateTag('posts');return n}
+export async function likePost(slug:string){const n=await increment(slug,'likes');refresh();return n}
+export async function submitComment(_prev:State,f:FormData):Promise<State>{
+ const slug=String(f.get('slug')||''),nickname=String(f.get('nickname')||'').trim(),content=String(f.get('content')||'').trim();
+ if(!slug||!nickname||!content||nickname.length>40||content.length>1000)return {error:'请填写昵称（1–40字）和评论（1–1000字）'};
+ try{await addComment(slug,nickname,content)}catch{return {error:'评论保存失败，请重试'}}
+ refresh();return {}
+}
